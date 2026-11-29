@@ -120,3 +120,10 @@ CREATE TABLE IF NOT EXISTS site_settings (
   value       jsonb NOT NULL,
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- E-mails acceptés par Plunk, par mois (heure de Madagascar), lus par l'ERP sur /api/oxmad/usage.
+-- Un simple compteur : aucun destinataire ni contenu n'est stocké.
+CREATE TABLE IF NOT EXISTS email_usage (
+  month   char(7) PRIMARY KEY,  -- AAAA-MM
+  emails  integer NOT NULL DEFAULT 0
+);

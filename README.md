@@ -77,5 +77,6 @@ collecte nocturne et lit Neon quand on consulte le tableau de bord.
    déploiement, lancer le cron une première fois depuis Vercel pour publier le relevé historique.
 
 L'ERP lit le dernier relevé disponible sur `/api/oxmad/usage?month=AAAA-MM` à partir de R2. Le relevé
-additionne les visiteurs uniques de chaque journée du mois. La route exige
+additionne les visiteurs uniques de chaque journée du mois, et renvoie `emails` : les e-mails acceptés
+par Plunk dans le mois (compteur de la table `email_usage`, sans destinataire). La route exige
 `Authorization: Bearer $OXMAD_USAGE_TOKEN` (jeton copié depuis l'ERP) et répond 503 jusqu'au premier import.

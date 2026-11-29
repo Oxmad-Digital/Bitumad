@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { saveInquiry, type NewInquiry } from "@/lib/db";
+import { countEmailSent, saveInquiry, type NewInquiry } from "@/lib/db";
 import { forwardToErp, syncPendingToErp } from "@/lib/erp";
 import { clientIp, rateLimit, TOO_MANY } from "@/lib/rate-limit";
 import { EMAIL_RE } from "@/lib/site";
@@ -194,6 +194,8 @@ export async function POST(req: Request) {
   } catch (error) {
     console.error("contact email failed:", error);
   }
+  // Monthly count read by the ERP (Plunk cost), after the response.
+  if (emailed) after(countEmailSent);
 
   if (!saved && !emailed) {
     return NextResponse.json({ error: "Erreur envoi email" }, { status: 500 });
