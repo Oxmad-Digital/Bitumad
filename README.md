@@ -52,7 +52,7 @@ La même commande réinitialise le mot de passe d'un compte existant (mot de pas
 comptes se créent ensuite depuis la page Comptes de l'admin.
 
 Chaque formulaire (`/api/contact`) est enregistré en base puis envoyé par email : une demande n'est
-perdue que si les deux échouent. Le cron des statistiques supprime les demandes de plus de 3 ans,
+perdue que si les deux échouent. La tâche nocturne des statistiques supprime les demandes de plus de 3 ans,
 selon la durée annoncée dans les mentions légales.
 
 Chaque demande est aussi transmise à l'ERP (file « Demandes du site ») quand `ERP_INBOUND_URL` et
@@ -62,21 +62,23 @@ et chaque jour par la tâche planifiée `/api/cron/erp-sync` (`vercel.json`, `CR
 
 ### Statistiques d'audience
 
-Le navigateur regroupe les pages vues, les durées et les Web Vitals. `/api/track` écrit ces lots dans
-un bucket Cloudflare R2 privé. Le cron `/api/cron/analytics` est prévu à 00 h 15 à Madagascar
-(`15 21 * * *` UTC, déclenchement dans l'heure sur Vercel Hobby). Il importe les journées terminées,
-agrège les visites et purge les données expirées en une transaction HTTP Neon. Il publie ensuite
-le relevé mensuel et retire les lots importés de R2. L'admin affiche les statistiques de la dernière
-collecte nocturne et lit Neon quand on consulte le tableau de bord.
+Le navigateur regroupe les pages vues, les durées et les Web Vitals (`components/analytics-events.ts`).
+`/api/track` écrit chaque lot dans un tampon **Upstash Redis** (`lib/stats-buffer.ts`), limitation de débit
+comprise, en un seul aller-retour : aucune requête Neon pendant les visites. La tâche planifiée `stats-flush`
+(`vercel.json`, Vercel Schedules, chaque nuit à 00 h 05 heure de Madagascar) écrit chaque journée terminée
+dans les agrégats quotidiens, avec la purge des données expirées, en une seule transaction Neon
+(`lib/stats-flush.ts`), puis vide ces journées du tampon. Le tableau de bord lit en direct les journées pas
+encore versées dans le tampon : les statistiques du jour sont à jour.
 
-1. Créer un bucket **R2 Standard privé** dédié à l'audience avec un jeton S3 de lecture et écriture
-   limité à ce bucket. Configurer `R2_ANALYTICS_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` et
-   `R2_SECRET_ACCESS_KEY` dans Vercel, avec `CRON_SECRET`. La limitation de débit de `/api/track`
-   s'applique par instance. Une règle Vercel WAF peut appliquer un plafond commun par IP.
-2. Appliquer `npm run db:setup` à la base de production avant le déploiement. Après le
-   déploiement, lancer le cron une première fois depuis Vercel pour publier le relevé historique.
+1. Connecter une base **Upstash Redis** (Marketplace Vercel, région Francfort) au projet : l'intégration pose
+   `KV_REST_API_URL` et `KV_REST_API_TOKEN` (ou `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`).
+   Les clés sont préfixées `bitumad:stats:`. Sans ces variables, les visites sont ignorées.
+2. Appliquer `npm run db:setup` à la base de production avant le déploiement.
 
-L'ERP lit le dernier relevé disponible sur `/api/oxmad/usage?month=AAAA-MM` à partir de R2. Le relevé
+Transition (décembre 2026) : l'ancien tampon R2 est vidé dans Redis au premier passage de `stats-flush`
+(`lib/stats-legacy-r2.ts`). Ensuite, supprimer ce fichier, son appel, les variables `R2_*` et `@aws-sdk/client-s3`.
+
+L'ERP lit chaque nuit `/api/oxmad/usage?month=AAAA-MM`, calculé en direct (agrégats Neon et tampon Redis). Le relevé
 additionne les visiteurs uniques de chaque journée du mois, et renvoie `emails` : les e-mails acceptés
 par Plunk dans le mois (compteur de la table `email_usage`, sans destinataire). La route exige
-`Authorization: Bearer $OXMAD_USAGE_TOKEN` (jeton copié depuis l'ERP) et répond 503 jusqu'au premier import.
+`Authorization: Bearer $OXMAD_USAGE_TOKEN` (jeton copié depuis l'ERP) et répond 401 sans lui.

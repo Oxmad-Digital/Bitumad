@@ -1,7 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { analyticsBucket } from "@/lib/analytics-buffer";
-import { emailsSent } from "@/lib/db";
+import { db, emailsSent } from "@/lib/db";
+import { TIMEZONE } from "@/lib/site";
+import { readBuffer, statsDay } from "@/lib/stats-buffer";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +17,42 @@ function authorized(request: Request) {
 }
 
 /**
- * Read by the Oxmad ERP. The nightly import publishes daily unique visitors summed by month;
- * `emails` (accepted by Plunk) is left out when its counter can't be read, so the ERP keeps manual entry.
+ * Unique visitors per day (Madagascar time), summed over the month. A day counts once, from the first source
+ * that has it: the nightly aggregates (visitors_daily), else the raw rows not rolled up yet (legacy page_views
+ * plus the Redis buffer, i.e. today or a day whose flush failed).
+ */
+async function countVisits(month: string): Promise<number> {
+  const sql = db();
+  if (!sql) throw new Error("DATABASE_URL is not configured");
+
+  const [aggregated, legacy, buffer] = await Promise.all([
+    sql`SELECT to_char(day, 'YYYY-MM-DD') AS day, sum(visitors)::int AS n FROM visitors_daily
+      WHERE to_char(day, 'YYYY-MM') = ${month} GROUP BY day`,
+    sql`SELECT to_char((created_at AT TIME ZONE ${TIMEZONE})::date, 'YYYY-MM-DD') AS day, visitor FROM page_views
+      WHERE to_char(created_at AT TIME ZONE ${TIMEZONE}, 'YYYY-MM') = ${month}
+      GROUP BY 1, 2`,
+    readBuffer((day) => day.startsWith(`${month}-`)),
+  ]);
+
+  const perDay = new Map<string, number>(aggregated.map((r) => [String(r.day), Number(r.n)]));
+  const pending = new Map<string, Set<string>>();
+  const add = (day: string, visitor: string) => {
+    if (perDay.has(day)) return;
+    if (!pending.has(day)) pending.set(day, new Set());
+    pending.get(day)!.add(visitor);
+  };
+  for (const r of legacy) add(String(r.day), String(r.visitor));
+  for (const v of buffer.views) add(statsDay(new Date(v.created_at)), v.visitor);
+
+  let total = 0;
+  for (const n of perDay.values()) total += n;
+  for (const visitors of pending.values()) total += visitors.size;
+  return total;
+}
+
+/**
+ * Read every night by the Oxmad ERP. `emails` (accepted by Plunk) is left out when its counter can't be read,
+ * so the ERP keeps manual entry.
  */
 export async function GET(request: Request) {
   if (!authorized(request)) return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
@@ -28,15 +63,10 @@ export async function GET(request: Request) {
     return undefined;
   });
   try {
-    const usage = await analyticsBucket()?.readUsage();
-    if (usage) {
-      return NextResponse.json(
-        { month, visits: usage[month] ?? 0, emails: await emails },
-        { headers: { "Cache-Control": "no-store" } },
-      );
-    }
+    const visits = await countVisits(month);
+    return NextResponse.json({ month, visits, emails: await emails }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("Analytics usage snapshot unavailable:", error);
+    console.error("Visit count unavailable:", error);
+    return NextResponse.json({ error: "Relevé des visites indisponible" }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
-  return NextResponse.json({ error: "Relevé des visites indisponible" }, { status: 503, headers: { "Cache-Control": "no-store" } });
 }

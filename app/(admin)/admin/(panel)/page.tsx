@@ -152,7 +152,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </div>
 
       <p className="adm-footnote">
-        Les statistiques d&apos;audience et de performance sont mises à jour chaque nuit.
         Mesure interne sans cookie : un visiteur est compté une fois par jour (empreinte pseudonyme renouvelée chaque jour, ignorée si le navigateur envoie Global Privacy Control ou Do Not Track).
         Une session regroupe les pages vues d&apos;un visiteur sans 30 min d&apos;inactivité ; sa durée ne compte que le temps onglet visible.
         Les robots, l&apos;admin et le développement local ne sont pas comptés.

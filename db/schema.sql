@@ -30,6 +30,8 @@ CREATE INDEX IF NOT EXISTS inquiries_erp_pending_idx ON inquiries (created_at) W
 
 -- Mesure d'audience maison, sans cookie : `visitor` est un hash quotidien (IP + navigateur + sel),
 -- impossible à relier d'un jour à l'autre ou à une personne.
+-- Les beacons vont dans le tampon Upstash Redis (lib/stats-buffer.ts) ; cette table ne garde que d'éventuelles
+-- vues antérieures, vidées dans les agrégats au premier passage de la tâche nocturne (lib/stats-flush.ts).
 CREATE TABLE IF NOT EXISTS page_views (
   id          bigserial PRIMARY KEY,
   created_at  timestamptz NOT NULL DEFAULT now(),
@@ -44,7 +46,6 @@ CREATE TABLE IF NOT EXISTS page_views (
   duration    integer
 );
 CREATE INDEX IF NOT EXISTS page_views_created_at_idx ON page_views (created_at DESC);
--- Engaged-time beacons update the visitor's latest view of one path.
 CREATE INDEX IF NOT EXISTS page_views_visitor_path_idx ON page_views (visitor, path, id DESC);
 
 -- Core Web Vitals réels. L'identifiant est stable pour une mesure : les mises à jour
@@ -62,8 +63,8 @@ CREATE TABLE IF NOT EXISTS web_vitals (
 CREATE INDEX IF NOT EXISTS web_vitals_path_name_created_idx ON web_vitals (path, name, created_at DESC);
 CREATE INDEX IF NOT EXISTS web_vitals_created_idx ON web_vitals (created_at);
 
--- Agrégats quotidiens, conservés sans limite. Le cron charge les journées terminées depuis R2
--- et résume puis supprime les lignes de page_views dans la même transaction.
+-- Agrégats quotidiens, conservés sans limite. Chaque journée terminée y est résumée chaque nuit
+-- depuis le tampon Redis (voir lib/stats-flush.ts) : la base grossit de quelques dizaines de lignes par jour au plus.
 -- Le hash visiteur changeant chaque jour, additionner les visiteurs quotidiens donne le même total qu'avant.
 CREATE TABLE IF NOT EXISTS page_views_daily (
   day     date NOT NULL,
@@ -90,10 +91,8 @@ CREATE TABLE IF NOT EXISTS sessions_daily (
   duration  bigint NOT NULL
 );
 
--- Une journée R2 est importée une seule fois, même si sa suppression d'objets doit être retentée.
-CREATE TABLE IF NOT EXISTS analytics_import_days (
-  day date PRIMARY KEY
-);
+-- Marqueurs de l'ancien import R2, remplacé par le tampon Redis (les agrégats d'une journée sont désormais remplacés, pas ajoutés).
+DROP TABLE IF EXISTS analytics_import_days;
 
 -- Comptes de l'espace admin. Mot de passe haché en scrypt (voir lib/password.ts), jamais stocké en clair.
 -- `session_key` signe les cookies de session : le changer (déconnexion) invalide les sessions du compte.

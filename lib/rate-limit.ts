@@ -6,7 +6,7 @@ export { clientIp } from "./client-ip";
 /**
  * Fixed-window counter in the database. Returns false once `key` has been hit more than `limit`
  * times in the last `windowSeconds`. Fails open (true) when the database is unavailable, so an
- * outage never blocks the forms.
+ * outage never blocks the forms. Expired counters are swept by the nightly purge (lib/retention.ts).
  */
 export async function rateLimit(key: string, limit: number, windowSeconds: number) {
   const sql = db();
@@ -17,8 +17,6 @@ export async function rateLimit(key: string, limit: number, windowSeconds: numbe
         count = CASE WHEN rate_limits.window_start < now() - make_interval(secs => ${windowSeconds}) THEN 1 ELSE rate_limits.count + 1 END,
         window_start = CASE WHEN rate_limits.window_start < now() - make_interval(secs => ${windowSeconds}) THEN now() ELSE rate_limits.window_start END
       RETURNING count`;
-    // Expired counters are swept now and then, so the table stays small.
-    if (Math.random() < 0.02) await sql`DELETE FROM rate_limits WHERE window_start < now() - interval '1 day'`;
     return Number(row.count) <= limit;
   } catch (error) {
     console.error("rateLimit failed:", error);

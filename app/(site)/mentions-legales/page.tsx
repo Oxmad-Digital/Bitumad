@@ -88,6 +88,7 @@ export default function MentionsLegalesPage() {
           <h2>COOKIES</h2>
           <p>Le site ne dépose aucun cookie de mesure d&apos;audience ni de publicité. Seule votre préférence d&apos;affichage (thème clair ou sombre) est enregistrée dans votre navigateur.</p>
           <p>La fréquentation est mesurée en interne, sans cookie : pages vues, provenance, type d&apos;appareil, navigateur et pays (déduit du fuseau horaire du navigateur). Un visiteur est identifié par une empreinte pseudonyme renouvelée chaque jour, qui ne permet pas de le reconnaître d&apos;un jour à l&apos;autre ; l&apos;adresse IP n&apos;est jamais conservée. Aucune mesure n&apos;est faite si votre navigateur envoie un signal Global Privacy Control ou Do Not Track.</p>
+          <p>Les mesures de la journée sont conservées temporairement chez Upstash (hébergement à Francfort, Union européenne), puis effacées chaque nuit après leur enregistrement sous forme de totaux quotidiens dans la base Neon.</p>
         </div>
 
         <div className="ml-block">

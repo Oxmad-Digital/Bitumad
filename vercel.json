@@ -1,7 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/stats/flush/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "stats-flush": {
+      "schedule": "5 0 * * *",
+      "timezone": "Indian/Antananarivo",
+      "function": "api/stats/flush"
+    }
+  },
   "crons": [
-    { "path": "/api/cron/erp-sync", "schedule": "30 4 * * *" },
-    { "path": "/api/cron/analytics", "schedule": "15 21 * * *" }
+    { "path": "/api/cron/erp-sync", "schedule": "30 4 * * *" }
   ]
 }
