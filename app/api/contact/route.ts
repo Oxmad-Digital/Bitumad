@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { countEmailSent, saveInquiry, type NewInquiry } from "@/lib/db";
-import { forwardToErp, syncPendingToErp } from "@/lib/erp";
+import { checkStockWithErp, forwardToErp, syncPendingToErp } from "@/lib/erp";
+import { parseQuote } from "@/lib/quote";
 import { clientIp, rateLimit, TOO_MANY } from "@/lib/rate-limit";
 import { EMAIL_RE } from "@/lib/site";
 
@@ -73,6 +74,51 @@ function renderEmailTemplate(heading: string, tag: string, rows: string) {
   </div>`;
 }
 
+/** The confirmation to the visitor: a heading, then paragraphs (already escaped HTML). */
+function renderMessageTemplate(heading: string, tag: string, paragraphs: string[]) {
+  return renderEmailTemplate(
+    heading,
+    tag,
+    `<tr><td>${paragraphs
+      .map((p) => `<p style="margin:0 0 14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#161614;">${p}</p>`)
+      .join("")}</td></tr>`,
+  );
+}
+
+/** Queues one email with Plunk; true once Plunk has it. Never throws. */
+async function sendWithPlunk(input: { to: string; reply?: string; subject: string; html: string }): Promise<boolean> {
+  try {
+    const apiKey = process.env.PLUNK_SECRET_KEY;
+    if (!apiKey) throw new Error("PLUNK_SECRET_KEY is not set");
+
+    const response = await fetch("https://next-api.useplunk.com/v1/send", {
+      method: "POST",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        from: { name: "Bitumad", email: CONTACT_EMAIL },
+        to: input.to,
+        ...(input.reply ? { reply: input.reply } : {}),
+        // A subject is plain text, so use a fullwidth brace to break Liquid delimiters.
+        subject: input.subject.replace(/[\r\n]+/g, " ").replace(/\{(?=[{%])/g, "｛"),
+        body: input.html,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    const result: PlunkSendResult | null = response.ok ? await response.json().catch(() => null) : null;
+    const queued = result?.success === true && result.data?.emails?.[0]?.status === "queued";
+    if (!queued) {
+      console.error("contact email failed: Plunk did not queue the email", {
+        status: response.status,
+        requestId: response.headers.get("x-request-id"),
+      });
+    }
+    return queued;
+  } catch (error) {
+    console.error("contact email failed:", error);
+    return false;
+  }
+}
+
 /** Trimmed string field, capped so a forged request can't store megabytes. */
 function field(body: Record<string, unknown>, key: string, max = 300) {
   const value = body[key];
@@ -101,12 +147,21 @@ export async function POST(req: Request) {
   let html = "";
   let inquiry: NewInquiry;
 
+  // A devis: did the stock cover the quantity when it was sent? (null: couldn't tell, nothing is said.)
+  let stockShort: boolean | null = null;
+
   if (type === "devis") {
     const org = field(body, "org");
     const tel = field(body, "tel", 40);
     const typeProjet = field(body, "typeProjet");
-    const quantite = field(body, "quantite", 100);
     const region = field(body, "region", 100);
+    // Grade and quantity checked here, not trusted from the browser: the ERP compares them with its stock.
+    const quote = parseQuote({ grade: body.grade, quantity: body.quantiteNombre, unit: body.quantiteUnite });
+    if (!quote) {
+      return NextResponse.json({ error: "Quantité invalide : indiquez un nombre de tonnes ou de fûts." }, { status: 400 });
+    }
+    const quantite = `${quote.quantity.toLocaleString("fr-FR")} ${quote.unit === "futs" ? "fûts" : "tonnes"}`;
+    stockShort = await checkStockWithErp(quote);
     subject = `Demande de devis — ${nom}${org ? ` (${org})` : ""}`;
     html = renderEmailTemplate(
       "Nouvelle demande de devis",
@@ -118,9 +173,27 @@ export async function POST(req: Request) {
         renderRow("Type de projet", typeProjet) +
         renderRow("Quantité estimée", quantite) +
         renderRow("Région de livraison", region) +
+        (stockShort === true ? renderRow("Stock", "Insuffisant à la demande : le client attend un e-mail au retour du stock (à envoyer depuis l'ERP).") : "") +
         renderRow("Détails du chantier", message)
     );
-    inquiry = { kind: "devis", name: nom, email, phone: tel, organisation: org, subject: typeProjet, message, details: { typeProjet, quantite, region } };
+    inquiry = {
+      kind: "devis",
+      name: nom,
+      email,
+      phone: tel,
+      organisation: org,
+      subject: typeProjet,
+      message,
+      details: {
+        typeProjet,
+        quantite,
+        region,
+        grade: quote.grade,
+        quantiteNombre: String(quote.quantity),
+        quantiteUnite: quote.unit,
+        ...(stockShort === null ? {} : { stockInsuffisant: stockShort ? "oui" : "non" }),
+      },
+    };
   } else if (type === "message") {
     const sujet = field(body, "sujet");
     if (!message) return NextResponse.json({ error: "Message requis." }, { status: 400 });
@@ -165,34 +238,14 @@ export async function POST(req: Request) {
     await forwardToErp(savedId, forwarded, receivedAt);
     await syncPendingToErp();
   });
-  let emailed = false;
-  try {
-    const apiKey = process.env.PLUNK_SECRET_KEY;
-    if (!apiKey) throw new Error("PLUNK_SECRET_KEY is not set");
-
-    const response = await fetch("https://next-api.useplunk.com/v1/send", {
-      method: "POST",
-      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        from: { name: "Bitumad", email: CONTACT_EMAIL },
-        to: CONTACT_EMAIL,
-        reply: email,
-        // A subject is plain text, so use a fullwidth brace to break Liquid delimiters.
-        subject: subject.replace(/[\r\n]+/g, " ").replace(/\{(?=[{%])/g, "｛"),
-        body: html,
-      }),
-      signal: AbortSignal.timeout(8000),
+  const emailed = await sendWithPlunk({ to: CONTACT_EMAIL, reply: email, subject, html });
+  // The visitor's confirmation, for a devis: received, and -- when the stock fell short -- that we will
+  // write once it is back. That second e-mail is sent by hand from the ERP, never on its own.
+  if (inquiry.kind === "devis" && (saved || emailed)) {
+    const visitorEmail = renderConfirmation(nom, stockShort === true);
+    after(async () => {
+      if (await sendWithPlunk({ to: email, reply: CONTACT_EMAIL, ...visitorEmail })) await countEmailSent();
     });
-    const result: PlunkSendResult | null = response.ok ? await response.json().catch(() => null) : null;
-    emailed = result?.success === true && result.data?.emails?.[0]?.status === "queued";
-    if (!emailed) {
-      console.error("contact email failed: Plunk did not queue the email", {
-        status: response.status,
-        requestId: response.headers.get("x-request-id"),
-      });
-    }
-  } catch (error) {
-    console.error("contact email failed:", error);
   }
   // Monthly count read by the ERP (Plunk cost), after the response.
   if (emailed) after(countEmailSent);
@@ -200,5 +253,22 @@ export async function POST(req: Request) {
   if (!saved && !emailed) {
     return NextResponse.json({ error: "Erreur envoi email" }, { status: 500 });
   }
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, stockShort: stockShort === true });
+}
+
+function renderConfirmation(nom: string, stockShort: boolean) {
+  const paragraphs = [
+    `Bonjour ${escapeHtml(nom)},`,
+    "Nous avons bien reçu votre demande de devis et elle est prise en compte : notre équipe revient vers vous sous 48 heures.",
+  ];
+  if (stockShort) {
+    paragraphs.push(
+      "Le stock disponible ne couvre pas la quantité demandée pour le moment. Nous vous préviendrons par e-mail dès que nous aurons de nouveau du stock.",
+    );
+  }
+  paragraphs.push("Pour toute précision, il vous suffit de répondre à cet e-mail.", "L'équipe Bitumad");
+  return {
+    subject: "Votre demande de devis a bien été reçue — Bitumad",
+    html: renderMessageTemplate("Demande de devis reçue", "Confirmation", paragraphs),
+  };
 }

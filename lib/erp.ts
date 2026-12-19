@@ -1,5 +1,6 @@
 import "server-only";
 import { db, type NewInquiry } from "@/lib/db";
+import type { QuoteQuantity } from "@/lib/quote";
 
 /**
  * Hands the form submissions to the Bitumad ERP, where they wait in "Demandes du site" until someone
@@ -19,6 +20,34 @@ const RETRY_WINDOW_DAYS = 7;
 const MAX_ATTEMPTS = 20;
 
 type Outcome = "ok" | "failed";
+
+/**
+ * Asks the ERP whether its stock covers this quantity of this grade: true when it doesn't (short), false
+ * when it does, null when it can't tell (not set up, down, slow, or no produit for the grade). Only ever
+ * yes or no: the ERP never sends a quantity. Kept short so a slow ERP never holds the form.
+ */
+export async function checkStockWithErp(quote: QuoteQuantity, timeoutMs = 3000): Promise<boolean | null> {
+  const config = erpConfig();
+  if (!config) return null;
+  try {
+    const res = await fetch(`${config.url.replace(/\/+$/, "")}/stock`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${config.secret}`, "content-type": "application/json" },
+      body: JSON.stringify(quote),
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) {
+      console.error(`checkStockWithErp: ERP answered ${res.status}`);
+      return null;
+    }
+    const data = (await res.json().catch(() => null)) as { short?: unknown } | null;
+    return typeof data?.short === "boolean" ? data.short : null;
+  } catch (error) {
+    console.error("checkStockWithErp failed:", error);
+    return null;
+  }
+}
 
 function erpConfig() {
   const url = process.env.ERP_INBOUND_URL;

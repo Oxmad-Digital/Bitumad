@@ -68,6 +68,7 @@ export default function InquiryCard({ inquiry: i }: { inquiry: Inquiry }) {
           <Fact label="Type de projet" value={d.typeProjet} />
           <Fact label="Quantité estimée" value={d.quantite} />
           <Fact label="Région de livraison" value={d.region} />
+          <Fact label="Stock" value={d.stockInsuffisant === "oui" ? "Insuffisant à la demande (client à prévenir depuis l'ERP)" : undefined} />
         </dl>
       )}
       {i.kind === "partenariat" && (d.poste || d.naturePartenariat) && (

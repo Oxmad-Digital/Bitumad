@@ -1,6 +1,7 @@
 "use client";
 import "./page.css";
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
+import { parseQuantity } from "@/lib/quote";
 import Image from "next/image";
 import { useReveal } from "@/hooks/useReveal";
 
@@ -31,6 +32,11 @@ const GRADE_OPTIONS: { value: GradeType; label: string; sub: string }[] = [
   { value: "both", label: "Les deux grades", sub: "À préciser" },
 ];
 
+/** The confirmation stays longer when it says more (the stock fell short). */
+function confirmDelay(short: boolean) {
+  return short ? 9000 : 3000;
+}
+
 export default function HomePage() {
   const [projet, setProjet] = useState<ProjetType>("route");
   const [grade, setGrade] = useState<GradeType>("6070");
@@ -48,12 +54,48 @@ export default function HomePage() {
   });
   const [sendingDevis, setSendingDevis] = useState(false);
   const [sentDevis, setSentDevis] = useState(false);
+  const [devisError, setDevisError] = useState("");
+  // The stock answer for the grade and quantity typed: "short" shows the warning (sending stays possible).
+  const [stockState, setStockState] = useState<{ key: string; short: boolean } | null>(null);
+  // After sending: whether the stock fell short, for the confirmation shown.
+  const [sentShort, setSentShort] = useState(false);
+
+  const quantityNumber = parseQuantity(devisForm.quantite);
+  const stockKey = quantityNumber === null ? "" : `${grade}|${quantityNumber}|${devisForm.quantiteUnit}`;
+  const stockShort = stockState !== null && stockState.key === stockKey && stockState.short;
+
+  // Asks the stock once the visitor stops typing (the answer is only yes or no).
+  useEffect(() => {
+    if (!stockKey) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/stock", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ grade, quantity: quantityNumber, unit: devisForm.quantiteUnit }),
+          signal: controller.signal,
+        });
+        const data = res.ok ? ((await res.json()) as { short?: boolean | null }) : null;
+        setStockState({ key: stockKey, short: data?.short === true });
+      } catch { /* aborted or offline: no warning */ }
+    }, 600);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [stockKey, grade, quantityNumber, devisForm.quantiteUnit]);
 
   const typeProjetLabel = RADIO_OPTIONS.find((o) => o.value === projet)?.label ?? projet;
   const gradeLabel = GRADE_OPTIONS.find((o) => o.value === grade)?.label ?? grade;
 
   const submitDevis = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (quantityNumber === null) {
+      setDevisError("Indiquez une quantité valide : un nombre positif de tonnes ou de fûts.");
+      return;
+    }
+    setDevisError("");
     setSendingDevis(true);
     try {
       const res = await fetch("/api/contact", {
@@ -66,21 +108,31 @@ export default function HomePage() {
           tel: devisForm.tel,
           email: devisForm.email,
           typeProjet: `${typeProjetLabel} — ${gradeLabel}`,
-          quantite: devisForm.quantite ? `${devisForm.quantite} ${devisForm.quantiteUnit === "futs" ? "fûts" : "tonnes"}` : "",
+          grade,
+          quantiteNombre: quantityNumber,
+          quantiteUnite: devisForm.quantiteUnit,
           region: devisForm.region,
           message: devisForm.message,
         }),
       });
+      const data = (await res.json().catch(() => null)) as { stockShort?: boolean; error?: string } | null;
       if (res.ok) {
+        setSentShort(data?.stockShort === true);
         setSentDevis(true);
         setTimeout(() => {
           setSentDevis(false);
+          setSentShort(false);
+          setStockState(null);
           setDevisForm({ nom: "", org: "", tel: "", email: "", quantite: "", quantiteUnit: "tonnes", region: "", message: "" });
           setProjet("route");
           setGrade("6070");
-        }, 3000);
+        }, confirmDelay(data?.stockShort === true));
+      } else {
+        setDevisError(data?.error ?? "L'envoi a échoué. Merci de réessayer.");
       }
-    } catch { /* noop */ }
+    } catch {
+      setDevisError("L'envoi a échoué. Vérifiez votre connexion et réessayez.");
+    }
     setSendingDevis(false);
   };
 
@@ -484,8 +536,9 @@ export default function HomePage() {
                     <input
                       type="number"
                       id="dv-qte"
-                      min="1"
-                      inputMode="numeric"
+                      min="0.01"
+                      step="any"
+                      inputMode="decimal"
                       placeholder="Ex : 20"
                       required
                       aria-required="true"
@@ -514,6 +567,14 @@ export default function HomePage() {
                 </div>
               </div>
 
+              {stockShort ? (
+                <div className="form-stock-alert" role="status">
+                  <strong>Stock insuffisant pour le moment.</strong> Notre stock disponible ne couvre pas cette quantité aujourd&apos;hui.
+                  Vous pouvez tout de même envoyer votre demande : elle sera prise en compte et nous vous préviendrons par e-mail dès que nous
+                  aurons de nouveau du stock.
+                </div>
+              ) : null}
+
               <div className="form-field">
                 <label htmlFor="dv-msg">Détails supplémentaires</label>
                 <textarea
@@ -532,8 +593,13 @@ export default function HomePage() {
                 Vos données sont utilisées uniquement pour traiter votre
                 demande de devis. Aucune divulgation à des tiers.
               </p>
+              {devisError ? <p className="form-error" role="alert">{devisError}</p> : null}
               {sentDevis ? (
-                <div className="sent-confirm">✓ Demande envoyée !</div>
+                <div className="sent-confirm">
+                  {sentShort
+                    ? "✓ Demande reçue et prise en compte. Nous vous écrirons dès le retour du stock."
+                    : "✓ Demande envoyée !"}
+                </div>
               ) : (
                 <button type="submit" form="devis-quote-form" className="form-submit" disabled={sendingDevis}>
                   Envoyer ma demande
