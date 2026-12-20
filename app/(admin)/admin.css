@@ -244,7 +244,6 @@ a.adm-card:hover { border-color: var(--muted); }
 .adm-request-actions > .adm-segmented a { display: inline-flex; align-items: center; }
 .adm-status-hint { margin: -8px 0 20px !important; color: var(--muted); }
 .adm-section { margin-top: 28px; }
-.adm-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .adm-section > .adm-card + .adm-card, .adm-section .adm-details { margin-top: 12px; }
 .adm-list > li > a.adm-card { color: inherit; }
 .adm-login-alt { margin-top: 18px !important; text-align: center; font-size: 12.5px; }

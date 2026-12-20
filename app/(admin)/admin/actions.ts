@@ -158,7 +158,7 @@ export async function changePassword(_state: FormState, formData: FormData): Pro
 export async function saveConfirmationEmail(_state: FormState, formData: FormData): Promise<FormState> {
   await requireAdmin();
   const text = (name: string) => String(formData.get(name) || "").replace(/\r\n/g, "\n");
-  const content: ConfirmationContent = { subject: text("subject").trim(), body: text("body").trim(), stockShort: text("stockShort").trim() };
+  const content: ConfirmationContent = { subject: text("subject").trim(), body: text("body").trim() };
   const error = confirmationError(content);
   if (error) return { error };
   await sql()`INSERT INTO site_settings (key, value, updated_at)

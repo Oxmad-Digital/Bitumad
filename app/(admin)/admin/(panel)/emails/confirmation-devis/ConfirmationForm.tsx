@@ -16,13 +16,12 @@ import { resetConfirmationEmail, saveConfirmationEmail } from "../../../actions"
 export default function ConfirmationForm({ initial, custom }: { initial: ConfirmationContent; custom: boolean }) {
   const [state, action, pending] = useActionState(saveConfirmationEmail, {});
   const [content, setContent] = useState(initial);
-  const [previewStockShort, setPreviewStockShort] = useState(false);
   const [resetting, startReset] = useTransition();
 
   const set = (field: keyof ConfirmationContent) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setContent((c) => ({ ...c, [field]: e.target.value }));
   const problem = confirmationError(content);
-  const preview = renderConfirmation(content, CONFIRMATION_EXAMPLE, previewStockShort);
+  const preview = renderConfirmation(content, CONFIRMATION_EXAMPLE);
 
   const reset = () => {
     if (!confirm("Remplacer le texte actuel par le texte d'origine ?")) return;
@@ -40,11 +39,10 @@ export default function ConfirmationForm({ initial, custom }: { initial: Confirm
 
           <label htmlFor="email-body">Texte</label>
           <textarea id="email-body" name="body" value={content.body} onChange={set("body")} maxLength={CONFIRMATION_LIMITS.body} rows={14} required />
-          <p className="adm-muted adm-field-hint">Une ligne vide sépare deux paragraphes. {"{{stock}}"} marque la place du paragraphe ci-dessous.</p>
-
-          <label htmlFor="email-stock">Paragraphe si le stock ne couvre pas la demande</label>
-          <textarea id="email-stock" name="stockShort" value={content.stockShort} onChange={set("stockShort")} maxLength={CONFIRMATION_LIMITS.stockShort} rows={4} />
-          <p className="adm-muted adm-field-hint">Ajouté seulement quand le stock manque. Laissez vide pour ne rien dire.</p>
+          <p className="adm-muted adm-field-hint">
+            Une ligne vide sépare deux paragraphes. Le même texte part pour chaque demande : n&apos;y parlez pas du stock,
+            l&apos;équipe le voit dans l&apos;ERP et répond au client elle-même.
+          </p>
 
           <div className="adm-email-vars">
             <p className="adm-muted">Variables disponibles :</p>
@@ -69,13 +67,7 @@ export default function ConfirmationForm({ initial, custom }: { initial: Confirm
       </section>
 
       <section className="adm-card">
-        <div className="adm-section-head">
-          <h2>Aperçu</h2>
-          <label className="adm-check">
-            <input type="checkbox" checked={previewStockShort} onChange={(e) => setPreviewStockShort(e.target.checked)} />
-            <span>Stock insuffisant</span>
-          </label>
-        </div>
+        <h2>Aperçu</h2>
         <p className="adm-item-meta">Objet : {preview.subject}</p>
         <iframe className="adm-email-preview" title="Aperçu de l'e-mail" sandbox="" srcDoc={preview.html} />
         <p className="adm-footnote">Aperçu avec des valeurs d&apos;exemple.</p>

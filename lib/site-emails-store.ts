@@ -19,8 +19,9 @@ export async function getConfirmationContent(): Promise<{ content: ConfirmationC
     const value = row.value as Partial<Record<keyof ConfirmationContent, unknown>>;
     const content: ConfirmationContent = {
       subject: typeof value.subject === "string" ? value.subject : "",
-      body: typeof value.body === "string" ? value.body : "",
-      stockShort: typeof value.stockShort === "string" ? value.stockShort : "",
+      // A text saved when the confirmation could speak of the stock: its {{stock}} mark is dropped (the
+      // paragraph left empty is skipped when the e-mail is built). Any stock paragraph saved with it is ignored.
+      body: typeof value.body === "string" ? value.body.replace(/\{\{\s*stock\s*\}\}/g, "") : "",
     };
     if (confirmationError(content)) {
       console.error("getConfirmationContent: stored text is invalid, default text used");

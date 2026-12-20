@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { countEmailSent, saveInquiry, type NewInquiry } from "@/lib/db";
-import { checkStockWithErp, forwardToErp, syncPendingToErp } from "@/lib/erp";
+import { forwardToErp, syncPendingToErp } from "@/lib/erp";
 import { parseQuote } from "@/lib/quote";
 import { clientIp, rateLimit, TOO_MANY } from "@/lib/rate-limit";
 import { EMAIL_RE } from "@/lib/site";
@@ -77,21 +77,19 @@ export async function POST(req: Request) {
   let html = "";
   let inquiry: NewInquiry;
 
-  // A devis: did the stock cover the quantity when it was sent? (null: couldn't tell, nothing is said.)
-  let stockShort: boolean | null = null;
-
   if (type === "devis") {
     const org = field(body, "org");
     const tel = field(body, "tel", 40);
     const typeProjet = field(body, "typeProjet");
     const region = field(body, "region", 100);
-    // Grade and quantity checked here, not trusted from the browser: the ERP compares them with its stock.
+    // Grade and quantity checked here, not trusted from the browser: the ERP compares them with its stock
+    // when the request arrives. Nothing about the stock is ever said here, to the visitor or by e-mail: a
+    // yes/no answer would let anyone read the stock by trying quantities.
     const quote = parseQuote({ grade: body.grade, quantity: body.quantiteNombre, unit: body.quantiteUnite });
     if (!quote) {
       return NextResponse.json({ error: "Quantité invalide : indiquez un nombre de tonnes ou de fûts." }, { status: 400 });
     }
     const quantite = `${quote.quantity.toLocaleString("fr-FR")} ${quote.unit === "futs" ? "fûts" : "tonnes"}`;
-    stockShort = await checkStockWithErp(quote);
     subject = `Demande de devis — ${nom}${org ? ` (${org})` : ""}`;
     html = renderEmailTemplate(
       "Nouvelle demande de devis",
@@ -103,7 +101,6 @@ export async function POST(req: Request) {
         renderRow("Type de projet", typeProjet) +
         renderRow("Quantité estimée", quantite) +
         renderRow("Région de livraison", region) +
-        (stockShort === true ? renderRow("Stock", "Insuffisant à la demande : le client attend un e-mail au retour du stock (à envoyer depuis l'ERP).") : "") +
         renderRow("Détails du chantier", message)
     );
     inquiry = {
@@ -121,7 +118,6 @@ export async function POST(req: Request) {
         grade: quote.grade,
         quantiteNombre: String(quote.quantity),
         quantiteUnite: quote.unit,
-        ...(stockShort === null ? {} : { stockInsuffisant: stockShort ? "oui" : "non" }),
       },
     };
   } else if (type === "message") {
@@ -169,15 +165,13 @@ export async function POST(req: Request) {
     await syncPendingToErp();
   });
   const emailed = await sendWithPlunk({ to: CONTACT_EMAIL, reply: email, subject, html });
-  // The visitor's confirmation, for a devis: received, and -- when the stock fell short -- that we will
-  // write once it is back. That second e-mail is sent by hand from the ERP, never on its own.
+  // The visitor's confirmation, for a devis: the same text for everyone, never a word about the stock.
   // Its text is edited in the admin (E-mails); the default text is used when none is saved.
   if (inquiry.kind === "devis" && (saved || emailed)) {
     const values = { nom, organisation: inquiry.organisation ?? "", quantite: inquiry.details.quantite ?? "" };
-    const confirmationStockShort = stockShort === true;
     after(async () => {
       const { content } = await getConfirmationContent();
-      const visitorEmail = renderConfirmation(content, values, confirmationStockShort);
+      const visitorEmail = renderConfirmation(content, values);
       if (await sendWithPlunk({ to: email, reply: CONTACT_EMAIL, ...visitorEmail })) await countEmailSent();
     });
   }
@@ -187,5 +181,5 @@ export async function POST(req: Request) {
   if (!saved && !emailed) {
     return NextResponse.json({ error: "Erreur envoi email" }, { status: 500 });
   }
-  return NextResponse.json({ success: true, stockShort: stockShort === true });
+  return NextResponse.json({ success: true });
 }

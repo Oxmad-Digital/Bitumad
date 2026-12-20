@@ -6,12 +6,14 @@ import { escapeText, renderMessageTemplate } from "./email-html";
  * editor, which previews in the browser. Stored text is read by lib/site-emails-store.ts.
  */
 
+/**
+ * The same for every request: it never says anything about the stock, so that trying quantities can't
+ * reveal it. The stock is checked in the ERP, for the team only.
+ */
 export type ConfirmationContent = {
   subject: string;
-  /** Paragraphs separated by a blank line; `{{stock}}` marks where the stock paragraph goes. */
+  /** Paragraphs separated by a blank line. */
   body: string;
-  /** Added in place of `{{stock}}` only when the stock fell short of the request. */
-  stockShort: string;
 };
 
 export const CONFIRMATION_DEFAULT: ConfirmationContent = {
@@ -20,13 +22,9 @@ export const CONFIRMATION_DEFAULT: ConfirmationContent = {
 
 Nous avons bien reçu votre demande de devis et elle est prise en compte : notre équipe revient vers vous sous 48 heures.
 
-{{stock}}
-
 Pour toute précision, il vous suffit de répondre à cet e-mail.
 
 L'équipe Bitumad`,
-  stockShort:
-    "Le stock disponible ne couvre pas la quantité demandée pour le moment. Nous vous préviendrons par e-mail dès que nous aurons de nouveau du stock.",
 };
 
 export const CONFIRMATION_VARIABLES = [
@@ -39,7 +37,7 @@ export type ConfirmationValues = Record<(typeof CONFIRMATION_VARIABLES)[number][
 
 export const CONFIRMATION_EXAMPLE = Object.fromEntries(CONFIRMATION_VARIABLES.map((v) => [v.key, v.example])) as ConfirmationValues;
 
-export const CONFIRMATION_LIMITS = { subject: 200, body: 5000, stockShort: 1000 } as const;
+export const CONFIRMATION_LIMITS = { subject: 200, body: 5000 } as const;
 
 const VARIABLE_RE = /\{\{\s*([a-zA-Z_]+)\s*\}\}/g;
 
@@ -64,32 +62,20 @@ export function confirmationError(content: ConfirmationContent): string | null {
   if (!content.body.trim()) return "Le texte est obligatoire.";
   if (content.subject.length > CONFIRMATION_LIMITS.subject) return `Objet : ${CONFIRMATION_LIMITS.subject} caractères maximum.`;
   if (content.body.length > CONFIRMATION_LIMITS.body) return `Texte : ${CONFIRMATION_LIMITS.body} caractères maximum.`;
-  if (content.stockShort.length > CONFIRMATION_LIMITS.stockShort) return `Paragraphe stock : ${CONFIRMATION_LIMITS.stockShort} caractères maximum.`;
 
   const known: string[] = CONFIRMATION_VARIABLES.map((v) => v.key);
-  const unknown = [
-    ...variablesIn(content.subject),
-    ...variablesIn(content.stockShort),
-    ...variablesIn(content.body).filter((v) => v !== "stock"),
-  ].filter((v) => !known.includes(v));
+  const unknown = [...variablesIn(content.subject), ...variablesIn(content.body)].filter((v) => !known.includes(v));
   if (unknown.length > 0) return `Variable inconnue : {{${unknown[0]}}}. Disponibles : ${known.map((k) => `{{${k}}}`).join(", ")}.`;
-
-  const stockMarks = variablesIn(content.body).filter((v) => v === "stock").length;
-  if (stockMarks > 1) return "{{stock}} ne peut apparaître qu'une fois dans le texte.";
-  if (content.stockShort.trim() && stockMarks === 0) {
-    return "Ajoutez {{stock}} dans le texte, à l'endroit où le paragraphe sur le stock doit apparaître, ou videz ce paragraphe.";
-  }
   return null;
 }
 
 /** The confirmation as sent: plain-text subject, HTML body. */
-export function renderConfirmation(content: ConfirmationContent, values: ConfirmationValues, stockShort: boolean) {
+export function renderConfirmation(content: ConfirmationContent, values: ConfirmationValues) {
   const html = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, escapeText(v.trim())]));
-  const stock = stockShort ? fill(content.stockShort.trim(), html, escapeText) : "";
   const paragraphs = content.body
     .trim()
     .split(/\r?\n\s*\r?\n/)
-    .map((p) => fill(p.trim(), { ...html, stock }, escapeText))
+    .map((p) => fill(p.trim(), html, escapeText))
     .filter((p) => p.replace(/<br\/>/g, "").trim() !== "");
   const plain = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()]));
   return {

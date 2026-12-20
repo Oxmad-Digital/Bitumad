@@ -763,19 +763,6 @@
 }
 
 /* The stock doesn't cover the quantity typed: said, without stopping the request. */
-.form-stock-alert {
-  border: 0.5px solid rgba(232, 196, 106, 0.45);
-  background: rgba(232, 196, 106, 0.08);
-  color: var(--white);
-  font-size: 14px;
-  line-height: 1.55;
-  padding: 14px 16px;
-}
-
-.form-stock-alert strong {
-  color: #e8c46a;
-}
-
 .form-error {
   font-size: 14px;
   color: #e87a6a;
