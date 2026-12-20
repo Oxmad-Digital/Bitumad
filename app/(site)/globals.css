@@ -252,12 +252,6 @@ footer {
   gap: 12px;
 }
 
-.eyebrow::before {
-  content: '';
-  width: 24px;
-  height: 0.5px;
-  background: var(--green);
-}
 
 .section-title {
   font-family: var(--font-display), 'Bebas Neue', sans-serif;

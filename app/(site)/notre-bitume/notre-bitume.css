@@ -138,12 +138,6 @@
   gap: 12px;
 }
 
-.nb-eyebrow::before {
-  content: '';
-  width: 24px;
-  height: 0.5px;
-  background: var(--green);
-}
 
 /* Page title */
 .nb-page-title {

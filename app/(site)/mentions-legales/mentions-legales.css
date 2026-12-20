@@ -45,14 +45,6 @@
   margin-bottom: 16px;
 }
 
-.ml-eyebrow::before {
-  content: '';
-  display: block;
-  width: 28px;
-  height: 1.5px;
-  background: var(--green);
-  flex-shrink: 0;
-}
 
 .ml-page-title {
   font-family: var(--font-display), 'Bebas Neue', sans-serif;
