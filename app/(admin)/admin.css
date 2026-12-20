@@ -323,3 +323,14 @@ a.adm-card:hover { border-color: var(--muted); }
 .adm-funnel { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 860px) { .adm-funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .adm-search { max-width: none; } .adm h1 { font-size: 32px; } }
+
+/* E-mails: the editor beside its preview, stacked on narrower screens. */
+.adm-email-editor { align-items: start; }
+.adm-field-hint { margin: -4px 0 6px !important; font-size: 12.5px; }
+.adm-email-vars { margin: 4px 0 6px; font-size: 13px; }
+.adm-email-vars ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+.adm-email-vars code { font-family: var(--font-data); font-size: 12px; color: var(--white); }
+.adm-email-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.adm-email-actions .adm-btn { margin-top: 0; }
+.adm-email-preview { display: block; width: 100%; height: 560px; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: #f5f2eb; }
+@media (max-width: 1100px) { .adm-email-editor { grid-template-columns: minmax(0, 1fr); } }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChartNoAxesCombined, FileText, Mail, Settings } from "lucide-react";
+import { ChartNoAxesCombined, FileText, Mail, MailCheck, Settings } from "lucide-react";
 
 export default function AdminNav({ quotes, messages }: { quotes: number; messages: number }) {
   const pathname = usePathname();
@@ -10,6 +10,7 @@ export default function AdminNav({ quotes, messages }: { quotes: number; message
     { href: "/admin", label: "Statistiques", count: 0, icon: ChartNoAxesCombined },
     { href: "/admin/devis", label: "Demandes de devis", count: quotes, icon: FileText },
     { href: "/admin/messages", label: "Messages", count: messages, icon: Mail },
+    { href: "/admin/emails", label: "E-mails automatiques", count: 0, icon: MailCheck },
     { href: "/admin/comptes", label: "Comptes", count: 0, icon: Settings },
   ];
   const current = (href: string) => (href === "/admin" ? pathname === href : pathname.startsWith(href));

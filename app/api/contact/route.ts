@@ -4,6 +4,9 @@ import { checkStockWithErp, forwardToErp, syncPendingToErp } from "@/lib/erp";
 import { parseQuote } from "@/lib/quote";
 import { clientIp, rateLimit, TOO_MANY } from "@/lib/rate-limit";
 import { EMAIL_RE } from "@/lib/site";
+import { renderEmailTemplate, renderRow } from "@/lib/email-html";
+import { renderConfirmation } from "@/lib/site-emails";
+import { getConfirmationContent } from "@/lib/site-emails-store";
 
 const CONTACT_EMAIL = "info@bitumad.mg";
 
@@ -11,79 +14,6 @@ type PlunkSendResult = {
   success?: boolean;
   data?: { emails?: { status: string }[] };
 };
-
-const LOGO_URL =
-  "https://media.bitumad.mg/bitumad_logo_cercle_remove_v2_zcpvnc.webp";
-
-function escapeHtml(value: unknown): string {
-  const str = value === null || value === undefined || value === "" ? "—" : String(value);
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    // Plunk also interprets Liquid syntax in inline HTML.
-    .replaceAll("{", "&#123;")
-    .replace(/\n/g, "<br/>");
-}
-
-function renderRow(label: string, value: unknown) {
-  return `
-    <tr>
-      <td style="padding:12px 0;border-bottom:1px solid #e5e2d8;vertical-align:top;width:180px;">
-        <span style="font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#1D9E75;text-transform:uppercase;letter-spacing:.04em;">${label}</span>
-      </td>
-      <td style="padding:12px 0;border-bottom:1px solid #e5e2d8;vertical-align:top;">
-        <span style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#161614;">${escapeHtml(value)}</span>
-      </td>
-    </tr>`;
-}
-
-function renderEmailTemplate(heading: string, tag: string, rows: string) {
-  return `
-  <div style="background-color:#f5f2eb;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e2d8;">
-      <tr>
-        <td style="background-color:#1D9E75;padding:24px 28px;text-align:left;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-            <tr>
-              <td style="vertical-align:middle;">
-                <img src="${LOGO_URL}" alt="Bitumad" width="40" height="40" style="display:block;border-radius:50%;background:#ffffff;" />
-              </td>
-              <td style="vertical-align:middle;padding-left:12px;">
-                <span style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;color:#ffffff;">Bitumad</span><br/>
-                <span style="font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;color:#ffffff;letter-spacing:.06em;text-transform:uppercase;">${tag}</span>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:28px;">
-          <h2 style="margin:0 0 20px;font-family:Arial,Helvetica,sans-serif;font-size:20px;color:#161614;">${heading}</h2>
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-            ${rows}
-          </table>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:20px 28px;background-color:#f5f2eb;">
-          <span style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#7a776c;">Notification automatique — bitumad.mg</span>
-        </td>
-      </tr>
-    </table>
-  </div>`;
-}
-
-/** The confirmation to the visitor: a heading, then paragraphs (already escaped HTML). */
-function renderMessageTemplate(heading: string, tag: string, paragraphs: string[]) {
-  return renderEmailTemplate(
-    heading,
-    tag,
-    `<tr><td>${paragraphs
-      .map((p) => `<p style="margin:0 0 14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#161614;">${p}</p>`)
-      .join("")}</td></tr>`,
-  );
-}
 
 /** Queues one email with Plunk; true once Plunk has it. Never throws. */
 async function sendWithPlunk(input: { to: string; reply?: string; subject: string; html: string }): Promise<boolean> {
@@ -241,9 +171,13 @@ export async function POST(req: Request) {
   const emailed = await sendWithPlunk({ to: CONTACT_EMAIL, reply: email, subject, html });
   // The visitor's confirmation, for a devis: received, and -- when the stock fell short -- that we will
   // write once it is back. That second e-mail is sent by hand from the ERP, never on its own.
+  // Its text is edited in the admin (E-mails); the default text is used when none is saved.
   if (inquiry.kind === "devis" && (saved || emailed)) {
-    const visitorEmail = renderConfirmation(nom, stockShort === true);
+    const values = { nom, organisation: inquiry.organisation ?? "", quantite: inquiry.details.quantite ?? "" };
+    const confirmationStockShort = stockShort === true;
     after(async () => {
+      const { content } = await getConfirmationContent();
+      const visitorEmail = renderConfirmation(content, values, confirmationStockShort);
       if (await sendWithPlunk({ to: email, reply: CONTACT_EMAIL, ...visitorEmail })) await countEmailSent();
     });
   }
@@ -254,21 +188,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Erreur envoi email" }, { status: 500 });
   }
   return NextResponse.json({ success: true, stockShort: stockShort === true });
-}
-
-function renderConfirmation(nom: string, stockShort: boolean) {
-  const paragraphs = [
-    `Bonjour ${escapeHtml(nom)},`,
-    "Nous avons bien reçu votre demande de devis et elle est prise en compte : notre équipe revient vers vous sous 48 heures.",
-  ];
-  if (stockShort) {
-    paragraphs.push(
-      "Le stock disponible ne couvre pas la quantité demandée pour le moment. Nous vous préviendrons par e-mail dès que nous aurons de nouveau du stock.",
-    );
-  }
-  paragraphs.push("Pour toute précision, il vous suffit de répondre à cet e-mail.", "L'équipe Bitumad");
-  return {
-    subject: "Votre demande de devis a bien été reçue — Bitumad",
-    html: renderMessageTemplate("Demande de devis reçue", "Confirmation", paragraphs),
-  };
 }

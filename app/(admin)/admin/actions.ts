@@ -10,6 +10,8 @@ import { clientIp, rateLimit, TOO_MANY } from "@/lib/rate-limit";
 import { EMAIL_RE } from "@/lib/site";
 import { MESSAGE_STATUSES } from "@/lib/admin-stats";
 import { MAINTENANCE_TAG } from "@/lib/maintenance";
+import { CONFIRMATION_KEY } from "@/lib/site-emails-store";
+import { confirmationError, type ConfirmationContent } from "@/lib/site-emails";
 
 
 type FormState = { error?: string; ok?: string };
@@ -150,4 +152,25 @@ export async function changePassword(_state: FormState, formData: FormData): Pro
   // Other sessions of this account are now invalid; keep this one signed in.
   await startSession(updated as AdminRow);
   return { ok: "Mot de passe modifié." };
+}
+
+/** Saves the text of the visitor's quote confirmation; the next confirmation sent uses it. */
+export async function saveConfirmationEmail(_state: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const text = (name: string) => String(formData.get(name) || "").replace(/\r\n/g, "\n");
+  const content: ConfirmationContent = { subject: text("subject").trim(), body: text("body").trim(), stockShort: text("stockShort").trim() };
+  const error = confirmationError(content);
+  if (error) return { error };
+  await sql()`INSERT INTO site_settings (key, value, updated_at)
+    VALUES (${CONFIRMATION_KEY}, ${JSON.stringify(content)}::jsonb, now())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
+  revalidatePath("/admin/emails", "layout");
+  return { ok: "E-mail enregistré : il sera utilisé pour les prochaines demandes de devis." };
+}
+
+/** Back to the default text of the quote confirmation. */
+export async function resetConfirmationEmail() {
+  await requireAdmin();
+  await sql()`DELETE FROM site_settings WHERE key = ${CONFIRMATION_KEY}`;
+  revalidatePath("/admin/emails", "layout");
 }
