@@ -105,23 +105,6 @@ export default function HomePage() {
     <>
       {/* ─── HERO ─── */}
       <div className="hero">
-        <div className="hero-bg-wrap" ref={heroBgRef}>
-          <Image
-            src="https://media.bitumad.mg/bitumad_hero_route_madagascar_avce_fux_de_bitume_whcflo.jpg"
-            alt="Route asphaltée à Madagascar — Bitumad, fournisseur de bitume de pénétration"
-            fill
-            priority
-            sizes="100vw"
-            onLoad={() => heroBgRef.current?.classList.add("loaded")}
-            style={{
-              objectFit: "cover",
-              objectPosition: "center 40%",
-              filter: "brightness(0.7) saturate(0.8)",
-            }}
-          />
-        </div>
-        <div className="hero-grid" />
-        <div className="hero-overlay" />
         <div className="hero-content">
           <div className="eyebrow reveal">Fournisseur de bitume · Madagascar</div>
           <h1 className="hero-title reveal reveal-delay-2">
@@ -133,8 +116,19 @@ export default function HomePage() {
             à Madagascar. Bitume haute qualité conforme aux normes
             internationales ASTM.
           </p>
-
         </div>
+        <div className="hero-bg-wrap" ref={heroBgRef}>
+          <Image
+            src="/bitumad-hero-porte-conteneur.webp"
+            alt="Camion porte-conteneur Bitumad sur une route sinueuse entre les collines de Madagascar"
+            fill
+            priority
+            sizes="100vw"
+            onLoad={() => heroBgRef.current?.classList.add("loaded")}
+          />
+        </div>
+        <div className="hero-grid" />
+        <div className="hero-overlay" />
         <div className="ticker-wrap">
           <div className="ticker-track" aria-hidden="true">
             {[...TICKER_ITEMS, ...TICKER_ITEMS].map((item, i) => (
