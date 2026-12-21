@@ -11,7 +11,7 @@
 .gal-hero-bg {
   position: absolute;
   inset: 0;
-  background-image: url('/bitumad-hero-camion.webp');
+  background-image: url('/bitumad-galerie-cocotiers-mer.webp');
   background-size: cover;
   background-position: center 60%;
   filter: brightness(0.55) saturate(0.8);
