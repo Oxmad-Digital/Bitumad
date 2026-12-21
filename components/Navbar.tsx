@@ -54,6 +54,7 @@ export default function Navbar() {
             </a>
           </div>
         </li>
+        <li><a href="/galerie">Galerie</a></li>
         <li><a href="/contact" className="nav-cta">Contact</a></li>
       </ul>
 
@@ -95,6 +96,7 @@ export default function Navbar() {
               </a>
             </div>
           )}
+          <a href="/galerie" onClick={() => setOpen(false)}>Galerie</a>
           <Link href="/#devis" className="nav-cmd" onNavigate={closeNavigation}>Obtenir un devis</Link>
           <a href="/contact" className="nav-cta" onClick={() => setOpen(false)}>Contact</a>
         </div>
