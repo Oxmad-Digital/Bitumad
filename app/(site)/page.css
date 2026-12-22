@@ -904,26 +904,45 @@
   #notreproduit .section-title br { display: none; }
 }
 
-@media (max-width: 900px), (max-width: 1200px) and (orientation: portrait) {
+/* Grand iPad en portrait : texte sur l'image comme sur desktop,
+   mais plus large et avec un voile plus couvrant (écran étroit et haut) */
+@media (min-width: 901px) and (max-width: 1200px) and (orientation: portrait) {
+  .hero-content { max-width: 78%; }
+
+  .hero-overlay {
+    background: linear-gradient(
+      90deg,
+      rgba(12, 12, 11, 0.85) 0%,
+      rgba(12, 12, 11, 0.66) 50%,
+      rgba(12, 12, 11, 0.38) 72%,
+      transparent 92%
+    );
+  }
+}
+
+/* Mobile : texte sur l'image comme sur desktop (essai).
+   Le texte prend toute la largeur : voile vertical plutôt qu'horizontal */
+@media (max-width: 900px) {
   .hero {
     --hero-gutter: 24px;
-    min-height: auto;
     padding-top: 96px;
   }
 
   .hero-content { max-width: 100%; }
   .hero-title { font-size: clamp(44px, 10vw, 80px); }
 
-  .hero-bg-wrap {
-    position: relative;
-    margin-inline: calc(-1 * var(--hero-gutter));
-    aspect-ratio: 16 / 9;
-    transform: none;
+  .hero-bg-wrap img { object-position: 60% 60%; }
+
+  .hero-overlay {
+    background: linear-gradient(
+      180deg,
+      rgba(12, 12, 11, 0.55) 0%,
+      rgba(12, 12, 11, 0.72) 45%,
+      rgba(12, 12, 11, 0.6) 75%,
+      rgba(12, 12, 11, 0.35) 100%
+    );
   }
 
-  .hero-bg-wrap.loaded { transform: none; }
-
-  .hero-overlay,
   .hero-grid { display: none; }
 }
 
