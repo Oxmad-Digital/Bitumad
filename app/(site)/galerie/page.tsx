@@ -135,7 +135,19 @@ export default function Galerie() {
       </div>
 
       {/* GALERIE */}
-      <section className="gal-section">
+      <section className="gal-section" aria-labelledby="gal-section-title">
+        <header className="gal-section-head reveal">
+          <div className="eyebrow">
+            En images · {PHOTOS.length} photos
+          </div>
+          <h2 id="gal-section-title" className="gal-section-title">
+            Sur le terrain
+          </h2>
+          <p className="gal-section-lead">
+            Une sélection de photos prises sur le terrain. Touchez ou cliquez sur une image pour l&apos;agrandir.
+          </p>
+        </header>
+
         {SHOW_FILTERS && (
           <div className="gal-filters" role="group" aria-label="Filtrer les photos par catégorie">
             {FILTERS.map((f) => (
